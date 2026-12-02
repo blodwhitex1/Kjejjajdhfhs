@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CART3R // IMAGE PORTAL</title>
+<style>
+:root{color-scheme:dark;--red:#ff304f;--line:#4c1722;--muted:#b9a2a8}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#260911 0,#090609 48%,#050405 100%);font:15px/1.5 system-ui,Segoe UI,sans-serif;color:#f7edf0;display:grid;place-items:center;padding:22px}
+main{width:min(760px,100%);border:1px solid var(--line);border-radius:22px;background:#0c090b;padding:clamp(18px,4vw,34px);box-shadow:0 0 45px #a10d2920}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:22px;gap:12px}
+.brand{font-weight:850;letter-spacing:.12em;color:var(--red)}.status{font-size:11px;color:#ff9baa;border:1px solid #762435;border-radius:99px;padding:5px 10px}
+h1{font-size:clamp(25px,5vw,38px);line-height:1.1;margin:0 0 8px}p{color:var(--muted)}
+.photo{width:100%;max-height:430px;object-fit:contain;background:#120d10;border:1px solid #40202a;border-radius:14px;margin:18px 0}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+button{border:1px solid #7e2639;background:#210c13;color:#fff;border-radius:11px;padding:12px 17px;font-weight:700;cursor:pointer}
+button.primary{background:linear-gradient(135deg,#b70f31,#ef2949);border-color:#ff536c}
+button:disabled{opacity:.5;cursor:not-allowed}
+.notice{border:1px solid #4c2630;background:#160d11;border-radius:12px;padding:12px;color:#d7c3c8}
+video,canvas{display:none;width:100%;border-radius:12px;margin-top:14px}video.show,canvas.show{display:block}
+#message{min-height:24px;color:#ff9baa;margin-top:12px}.small{font-size:12px;color:#a99097}
+footer{border-top:1px solid var(--line);margin-top:24px;padding-top:14px;color:#806e74;font-size:11px;letter-spacing:.08em}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand">CART3R // PORTAL</div><div class="status">IMAGE SESSION</div></header>
+<h1>Image Portal</h1>
+<p>Paylaşılan şəkilə bax. İstəsən, öz istəyinlə kameradan foto çəkib Telegram administratoruna göndərə bilərsən.</p>
+<img class="photo" src="foto.jpg" alt="Paylaşılan şəkil">
+<div class="notice"><strong>Kamera məxfiliyi:</strong> Kamera yalnız “Kameranı aç” düyməsinə basdıqdan və brauzerin icazəsini verdikdən sonra aktivləşir. Foto yalnız “Telegram-a göndər” düyməsinə basıldıqda ötürülür.</div>
+<div class="actions">
+<button id="open" class="primary">Kameranı aç</button>
+<button id="capture" disabled>Foto çək</button>
+<button id="send" disabled>Telegram-a göndər</button>
+<button id="stop" disabled>Kameranı bağla</button>
+</div>
+<video id="video" autoplay playsinline></video><canvas id="canvas"></canvas>
+<div id="message" role="status" aria-live="polite"></div>
+<p class="small">Kamera üçün HTTPS və ya localhost lazımdır. Bu səhifədəki Telegram məlumatları brauzer mənbəyində görünə bilər.</p>
+<footer>CART3R.JAILBREAK · SINGLE-FILE EDITION</footer>
+</main>
+<script>
+// TELEGRAM KONFİQURASİYASI — öz dəyərlərini yaz.
+// XƏBƏRDARLIQ: Bu məlumatlar HTML-i açan hər kəsə görünəcək.
+const BOT_TOKEN = "BOT_TOKEN_BURAYA";
+const CHAT_ID = "CHAT_ID_BURAYA";
+
+const $ = id => document.getElementById(id);
+const sessionId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
+let stream = null, photoBlob = null;
+const say = text => $("message").textContent = text;
+
+async function telegramMessage(text) {
+  if (BOT_TOKEN === "BOT_TOKEN_BURAYA" || CHAT_ID === "CHAT_ID_BURAYA") {
+    throw new Error("Əvvəlcə HTML-də BOT_TOKEN və CHAT_ID dəyərlərini doldur.");
+  }
+  const r = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({chat_id:CHAT_ID,text})
+  });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.description || "Telegram API xətası");
+  return j;
+}
+
+// Səhifə açılış bildirişi; IP və gizli cihaz məlumatları toplanmır.
+telegramMessage(`🖼 CART3R Image Portal\nYeni səhifə ziyarəti\nSession: ${sessionId}\nVaxt: ${new Date().toLocaleString()}`)
+  .catch(err => console.warn("Telegram bildirişi:", err.message));
+
+$("open").addEventListener("click", async () => {
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("Brauzer kamera API-sini dəstəkləmir. HTTPS istifadə et.");
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"},audio:false});
+    $("video").srcObject = stream; $("video").classList.add("show");
+    $("capture").disabled = false; $("stop").disabled = false; $("open").disabled = true;
+    say("Kamera aktivdir. Foto çəkmək üçün düyməyə bas.");
+  } catch (e) { say("Kamera açılmadı: " + e.message); }
+});
+$("capture").addEventListener("click", () => {
+  const v=$("video"), c=$("canvas");
+  if (!stream || !v.videoWidth) return;
+  c.width=v.videoWidth; c.height=v.videoHeight;
+  c.getContext("2d").drawImage(v,0,0);
+  c.classList.add("show");
+  c.toBlob(blob => { photoBlob=blob; $("send").disabled=!blob; say("Foto hazırdır. Telegram-a göndərmək üçün ayrıca düyməyə bas."); },"image/jpeg",.9);
+});
+$("send").addEventListener("click", async () => {
+  if (!photoBlob) return;
+  if (BOT_TOKEN === "8724901840:AAFR7qP4Eg3wd-xzY1Np3t56xHxH-Cd1j64" || CHAT_ID === "8610330090") {
+    say("Əvvəlcə HTML-də BOT_TOKEN və CHAT_ID dəyərlərini doldur."); return;
+  }
+  $("send").disabled=true; say("Telegram-a göndərilir…");
+  try {
+    const form=new FormData();
+    form.append("chat_id",CHAT_ID);
+    form.append("caption",`İstifadəçinin razılığı ilə çəkilmiş foto\nSession: ${sessionId}\nVaxt: ${new Date().toLocaleString()}`);
+    form.append("photo",photoBlob,"capture.jpg");
+    const r=await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`,{method:"POST",body:form});
+    const j=await r.json();
+    if (!j.ok) throw new Error(j.description || "Telegram API xətası");
+    say("Foto Telegram-a göndərildi.");
+  } catch(e) { say("Göndərilmədi: "+e.message); $("send").disabled=false; }
+});
+$("stop").addEventListener("click", () => {
+  if(stream) stream.getTracks().forEach(t=>t.stop());
+  stream=null; $("video").srcObject=null; $("video").classList.remove("show");
+  $("open").disabled=false; $("capture").disabled=true; $("stop").disabled=true;
+  say("Kamera bağlandı.");
+});
+</script>
+</body>
+</html>
